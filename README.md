@@ -1,160 +1,129 @@
 <div align="center">
 
-# 🎚️ MusicCut
+# MusicCut
 
-**An open-source Android multitrack audio workstation**
+**Open-source Android multitrack editor for recording, Kotlin DSP mixing, and optional on-device stem separation.**
 
-![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
+[![Audio DSP](https://img.shields.io/badge/Audio-DSP-orange)](core/src/main/kotlin/com/musiccut/core/dsp)
 [![CI](https://github.com/homesweetlove/MusicCut/actions/workflows/android.yml/badge.svg)](https://github.com/homesweetlove/MusicCut/actions/workflows/android.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[**English**](README.md) · [**한국어**](README.ko.md) · [**Releases**](https://github.com/homesweetlove/MusicCut/releases) · [**Build status**](https://github.com/homesweetlove/MusicCut/actions)
+[English](README.md) · [한국어](README.ko.md) · [Releases](https://github.com/homesweetlove/MusicCut/releases) · [CI](https://github.com/homesweetlove/MusicCut/actions)
 
 </div>
 
-MusicCut combines multitrack editing, DSP effects, recording, and optional on-device AI stem separation. The source code is published independently of the original private development history.
+MusicCut is a development preview. Core tests and debug APK builds run in GitHub Actions. Real-device recording, model downloads, and Google Drive sign-in still need device-side setup. Signed release APKs appear only after a private keystore is configured; see [docs/RELEASE.md](docs/RELEASE.md).
 
-> **Status:** Open-source development preview. Core tests and Android builds are automated; real-device behavior, model downloads, and Google Drive authentication may require additional setup or testing. There is no production-signed APK until a private signing key is configured.
->
-> MusicCut is an independent project and is **not affiliated with Apple, Logic Pro, or the creators of third-party separation models**. Product names are used only to describe compatibility or inspiration.
+MusicCut is independent of Apple, Logic Pro, and the authors of the optional separation models. Product names describe compatibility or inspiration only.
 
-## Install
+## Audio pipeline
 
-- [**Download a signed APK from Releases (when available)**](https://github.com/homesweetlove/MusicCut/releases)
-- For development builds: open [Android CI](https://github.com/homesweetlove/MusicCut/actions/workflows/android.yml), choose a successful run, and download the `musiccut-debug-apk` artifact (GitHub sign-in may be required).
-- Development APKs use ephemeral debug signing identities; a later build may require uninstalling the previous debug version. Back up projects first.
+```mermaid
+flowchart LR
+    IN["Multitrack input / mic recording"] --> TL["Timeline edit"]
+    TL --> SEP{"Optional stem separation"}
+    SEP -->|skip| DSP["DSP insert chain"]
+    SEP -->|"MDX-Net / HT-Demucs / spectral DSP"| STEMS["New stem tracks"]
+    STEMS --> DSP
+    DSP --> MIX["Mixer, Aux buses, master"]
+    MIX --> OUT["Mixdown / WAV, MP3, AAC export"]
+```
 
-## At a glance
+Import, Logic `.logicx` ZIP packages, the media browser, or a microphone take land on the timeline. Separation is optional and runs on dry region audio, then writes new tracks. Playback and bounce mix 32-bit float through track inserts, sends, Aux buses, and the master chain.
 
-| Area | Highlights |
+## Features
+
+### Multitrack editing and recording
+- Waveform timeline with bar/beat ruler, pinch zoom, snap, markers, and cycle playback
+- Non-destructive split, cut, copy, paste, insert, ripple delete, join, fades, reverse, normalize, and undo/redo
+- Arrangement sections that move every track and marker together
+- Microphone recording with metronome, 1-bar count-in, overdub take folders, and take/range comping
+
+### DSP effects and mixing
+- 41 built-in insert plugins on tracks, Aux buses, and Stereo Out, with reorder, bypass, and presets
+- EQ, dynamics, reverb, delay, modulation, distortion, filter, pitch, imaging, and utility processors
+- Sidechain keys, summing stacks, groups, Pre/Post Aux sends, and automation with Latch write
+- Flex Time / Flex Pitch, tempo detection, and LUFS export targets at -14 / -16 / -9 LUFS
+
+### Optional on-device stem separation
+Models are downloaded on request and are not bundled in the repository or APK.
+
+| Engine | Result |
 | --- | --- |
-| Multitrack editor | Waveforms, split/cut/join, ripple editing, undo/redo, automation |
-| Audio engine | Kotlin DSP effects, mixer, Aux buses, offline rendering |
-| AI separation | UVR MDX-Net / Kim Vocal 2 and HT-Demucs via on-device ONNX Runtime; model downloads are optional |
-| Export | WAV, MP3, AAC, share/save locally |
-| Google Drive | Optional `drive.file` OAuth integration, needs matching Google Cloud configuration |
+| UVR MDX-Net Voc FT | Vocals / instrumental via ONNX Runtime (~64 MB) |
+| Kim Vocal 2 | Same MDX-Net pipeline, alternate vocal model |
+| HT-Demucs 6-stem | Vocals, drums, bass, guitar, piano, other (~136 MB) |
+| Fast spectral DSP | Stereo-center vocal / instrumental split, no model download |
 
-## Main Features
+### Files and sharing
+- Export WAV 16/24/32-float, MP3 320/192 kbps, or M4A AAC; save locally or share
+- Autosave about once a minute and reopen the last project on launch
+- Best-effort Logic Pro `.logicx` import from a ZIP of the package
+- Optional Google Drive upload with the `drive.file` scope after you create a matching Android OAuth client
 
-### Editing (Cut / Join)
+## Tech stack
 
-| Feature | Description |
-|---|---|
-| Multitrack timeline | Waveforms, bars/beats ruler, pinch zoom, playhead auto-scroll |
-| Three editing tools | **Pointer** (select/move/resize/fade), **Range** (time-range selection), **Scissors** (split at tap position) |
-| Cut / Cut-to-clipboard / Copy / Paste | Paste overwrites; **Insert** pushes later content forward |
-| Ripple delete | Remove a middle section and automatically pull later material forward |
-| Keep selection only / Insert silence / Split at boundaries | Applied to the range selected with the Range tool |
-| Join | Contiguous pieces join losslessly; other material is rendered into new audio before joining |
-| Duplicate, reverse, normalize, region gain, fade in/out, region mute | |
-| Snap | Off / Bar / 1/4 / 1/8 / 1/16, based on tempo |
-| Undo / Redo | All editing is non-destructive; original source audio remains unchanged |
-| Arrangement sections | Reorder, duplicate/repeat, or delete Intro / Verse / Chorus sections while moving every track and marker together |
-| Markers | Add at playhead, tap to jump, move to previous/next marker |
-| Nudge | Move the selected region by one grid unit, or 10 ms when snap is off |
-| Cycle playback, recording (overdub + 1-bar count-in), metronome, track M/S/R, track colors | |
+| Layer | Choice |
+| --- | --- |
+| Language | Kotlin 2.0.21, JVM 17 |
+| UI | Jetpack Compose, Material 3 |
+| Android | minSdk 26, compileSdk / targetSdk 35, AGP 8.7.3, Gradle 8.11.1 |
+| Audio I/O | `AudioRecord`, `AudioTrack`, MediaCodec decode, AAC encode |
+| DSP core | Pure Kotlin FFT, biquad/SVF, delay, convolution, loudness, time/pitch |
+| Separation | ONNX Runtime 1.20.0 for MDX-Net and HT-Demucs |
+| Export | 32-bit float WAV project storage, jump3r MP3, AAC |
+| Optional cloud | Google Identity authorization + Drive REST v3 |
 
-### Plugins (Logic-Style Stock Set, 41 Types)
+## Build and quickstart
 
-Each track and the master Stereo Out can use an **unlimited insert chain**, with reordering, bypass, and preset support.
+Requires **JDK 17** and **Android SDK 35**. A local debug build does not need Google credentials or a release keystore.
 
-| Category | Plugins |
-|---|---|
-| EQ | **Channel EQ** (draggable bands + analyzer), Silver EQ, **Graphic EQ** (31-band), **Match EQ** (reference learning) |
-| Dynamics | **Compressor** (Platinum/VCA/FET/Opto/Classic circuits, sidechain), **Limiter**, **Adaptive Limiter**, **Noise Gate** (sidechain), **DeEsser 2**, **Multipressor**, **Enveloper** |
-| Reverb | **ChromaVerb**, **Space Designer** (convolution: Room/Hall/Plate/Chamber/Cathedral/Spring) |
-| Delay | **Tape Delay**, **Stereo Delay** (tempo sync), **Delay Designer** (4-tap), **Sample Delay** |
-| Modulation | **Chorus**, **Ensemble**, **Flanger**, **Phaser**, **Tremolo**, **Ringshifter** |
-| Distortion | **Overdrive**, **Distortion**, **Bitcrusher**, **Exciter**, **ChromaGlow**, **Amp Designer** |
-| Filter | **AutoFilter** (LFO/envelope), High/Low Cut |
-| Pitch | **Pitch Shifter**, **Pitch Correction** (Auto-Tune style), **Vocal Transformer** (pitch + formant) |
-| Imaging / Utility | **Direction Mixer**, **Stereo Spread**, **Gain**, **Loudness Meter**, **MultiMeter**, **Tuner**, **Test Oscillator** |
+### Android Studio
+1. Install Android Studio with Android SDK Platform 35 and a JDK 17 Gradle JVM.
+2. Open this repository root, the directory that contains `settings.gradle.kts`.
+3. Let Gradle sync finish. Android Studio writes `local.properties` with `sdk.dir`.
+4. Run the `app` configuration on a device or emulator with API 26 or newer.
 
-Aux send/return buses are supported. Choosing “New Aux + ChromaVerb” from a mixer Send slot creates a reverb bus in a Logic-like workflow.
-
-New plugins can be added by inheriting `AudioPlugin` and registering with `PluginRegistry.register(...)`.
-
-### Vocal / Instrumental Separation (AI)
-
-Select a region and press **Vocal Separation** to create new `Vocals` and `Inst` tracks. Choose from three engines:
-
-| Engine | Description |
-|---|---|
-| **AI · UVR MDX-Net Voc FT** (default) | Runs Ultimate Vocal Remover's MDX-Net ONNX model directly on the phone with ONNX Runtime. The model (~64 MB) is downloaded only once and works offline afterward. |
-| AI · Kim Vocal 2 | Another trained model using the same pipeline structure |
-| Fast Separation | STFT stereo-center extraction; lightweight and fast but lower quality |
-
-The AI pipeline (STFT 7680 / hop 1024 / 3072×256 tensor with chunk overlap) is tested against the Python reference implementation with an error tolerance of about 2×10⁻⁷.
-
-### Flex · Tempo · Pitch
-
-- **Time stretch** with pitch preservation using a phase vocoder, **Varispeed**, and **pitch shifting** while preserving duration
-- **Tempo detection** → set project tempo, match regions to project tempo, automatically tempo-match imported loops
-- **Flex Pitch**: detect vocal notes and display them in a piano roll → drag to correct pitch or use “Fit to Key”
-- **Pitch Correction** plugin: real-time tuning with key/scale/response-speed controls
-
-### Mixing
-
-- **Automation**: volume, pan, sends, and all plugin parameters. Press `A` to show automation, tap to add points, drag to move, long-press to delete. **Latch Write** records fader/knob motion during playback.
-- **Sidechain**: key compressors/noise gates from another track for techniques such as kick ducking
-- **Summing stacks / output routing**, **groups** for linked volume/mute/solo, and Pre/Post Aux sends
-- **LUFS loudness**: Loudness Meter plugin plus export normalization to -14 / -16 / -9 LUFS with resulting LUFS and True Peak display
-
-### Recording · Takes
-
-- 1-bar count-in and metronome
-- Recording again over the same range creates a **take folder**, allowing full-take or range-based comping
-
-### Files
-
-- Export: **MP3 (320/192k)**, WAV 16/24/32f, M4A (AAC)
-- **Autosave** every minute + automatically reopen the last project on launch
-- **Loop / media browser**: choose a folder, audition files, and insert them with automatic tempo matching
-
-### Google Drive Integration
-
-- **Export → Upload to Google Drive**: bounce the mix as WAV (16/24/32f) or M4A (AAC) and upload it to a `MusicCut AI` folder in Drive
-- **Back up project to Drive**: upload project JSON plus all audio files
-- Saving through Android SAF and sharing to other apps are also supported
-
-## Structure
-
-```
-core/   Pure Kotlin (no Android dependency; tested on the JVM)
-  audio/       AudioBuffer, WAV codec, high-quality resampler
-  dsp/         Biquad, SVF, delay line, FFT, envelope
-  plugin/      plugin API, registry, chain, frequency-response analysis
-  plugin/effects/  26 effect implementations
-  project/     Project / Track / Region models (JSON serialization), source pool, waveform peaks
-  edit/        non-destructive editing operations (split, ripple cut/insert, paste, trim, join…), section/marker editing, Undo
-  engine/      mixer (region → inserts → sends → volume/pan → Aux → master), metronome, offline bounce
-  separation/  vocal/instrumental separation
-app/    Android (Jetpack Compose)
-  audio/       MediaCodec decoder, AudioTrack playback engine, AudioRecord recording, AAC encoder
-  drive/       Google authentication + Drive v3 resumable upload
-  data/        project save/load
-  ui/          timeline, mixer, plugin editors, dialogs
-```
-
-The playback engine mixes in 32-bit float on a dedicated high-priority thread. Editing, fader changes, and plugin parameter changes are applied immediately during playback.
-
-Project audio is stored internally as 32-bit float WAV, so repeated editing does not degrade audio quality.
-## Build and tests
-
-Requires Android SDK 35 and JDK 17. No Google credentials or release keys are needed for a local debug build.
+### Command line
+Point Gradle at the SDK, then run the same tasks as CI:
 
 ```bash
+git clone https://github.com/homesweetlove/MusicCut.git
+cd MusicCut
+export ANDROID_HOME="$HOME/Android/Sdk"   # or set sdk.dir in local.properties
 ./gradlew :core:test :app:assembleDebug
 ```
 
-GitHub Actions checks the core tests and Android APK on every change; build artifacts are **development-only**, not production releases. To publish a signed release, see [release instructions](docs/RELEASE.md).
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-### Google Drive setup
+Development APKs from [Android CI](https://github.com/homesweetlove/MusicCut/actions/workflows/android.yml) use the `musiccut-debug-apk` artifact and ephemeral debug signing. A later debug build may require uninstalling the previous one. Back up projects first.
 
-Enable the Google Drive API and create an **Android OAuth client** with package `com.musiccut.app` and the **SHA-1 fingerprint of your own signing certificate**. The previous private project's signing fingerprint is intentionally not reused. Access uses the `drive.file` scope; users must grant access in the app.
+Signed releases are documented in [docs/RELEASE.md](docs/RELEASE.md). Google Drive needs the Drive API plus an Android OAuth client for package `com.musiccut.app` and **your** signing certificate SHA-1.
 
-### Third-party models and trademarks
+## Project structure
 
-Models are downloaded separately from their original hosts; they are **not included in the repository or APK**. See [model attribution and licensing](THIRD_PARTY_NOTICES.md). Their licenses and terms apply independently from MusicCut's code license. Only process audio you are authorized to use.
+```
+core/     Pure Kotlin engine, no Android dependency; JVM unit tests
+  audio/        AudioBuffer, WAV codec, resampler, MP3 encoder
+  dsp/          FFT, filters, delay, convolution, loudness, time/pitch
+  edit/         Non-destructive edits, takes, undo
+  engine/       Mixer, metronome, offline bounce
+  plugin/       Plugin API, registry, 41 built-in effects
+  project/      Project / track / region model and source pool
+  separation/   Spectral DSP, MDX-Net, HT-Demucs
+app/      Android application (Jetpack Compose)
+  audio/        Decode, playback, record, AAC encode
+  data/         Project store, media browser, model download, Logic import
+  drive/        Google authorization and Drive upload
+  ui/           Timeline, mixer, plugin editors, DAW screen
+docs/     Release signing checklist
+```
 
+Playback mixes on a dedicated high-priority thread. Project audio is stored as 32-bit float WAV so repeated edits stay lossless.
+
+## License and third-party material
+
+MusicCut source is licensed under [Apache License 2.0](LICENSE). Optional model weights, trademarks, and dependency licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Process only audio you are authorized to edit. Security reports belong in [SECURITY.md](SECURITY.md), not in a public issue.
